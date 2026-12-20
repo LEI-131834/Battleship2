@@ -105,6 +105,13 @@
 				<artifactId>tomcat-embed-websocket</artifactId>
 				<version>10.1.63</version>
 			</dependency>
+			<!-- F1 (129856): corrige o alerta do Dependabot #2 (ClassGraph XXE);
+			     a versao transitiva 4.6.x esta afetada e fica corrigida na 4.8.112 -->
+			<dependency>
+				<groupId>io.github.classgraph</groupId>
+				<artifactId>classgraph</artifactId>
+				<version>4.8.112</version>
+			</dependency>
 		</dependencies>
 	</dependencyManagement>
 
