@@ -62,7 +62,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Verificar o estilo do código
-        uses: dbelyaev/action-checkstyle@v3
+        uses: dbelyaev/action-checkstyle@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           checkstyle_config: checkstyle-129854.xml
