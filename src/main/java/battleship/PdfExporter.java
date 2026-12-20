@@ -9,8 +9,23 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import java.io.IOException;
 import java.util.List;
 
+/**
+ * Exporta o histórico de jogadas de um jogo para um ficheiro PDF,
+ * usando a biblioteca Apache PDFBox.
+ */
 public class PdfExporter {
 
+    /**
+     * Cria um PDF com o histórico de jogadas, uma rajada por linha.
+     * <p>
+     * Quando a página fica cheia é criada uma nova. Os caracteres que não podem ser
+     * escritos com a fonte Helvetica são substituídos por {@code ?} e as linhas com mais
+     * de 110 caracteres são cortadas.
+     *
+     * @param jogadas  lista de jogadas (rajadas) a exportar, pela ordem em que foram feitas
+     * @param ficheiro caminho do ficheiro PDF a criar
+     * @throws IOException se não for possível criar ou gravar o ficheiro PDF
+     */
     public static void export(List<String> jogadas, String ficheiro) throws IOException {
         try (PDDocument doc = new PDDocument()) {
             PDPage page = new PDPage();
