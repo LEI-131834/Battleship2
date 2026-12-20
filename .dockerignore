@@ -1,0 +1,21 @@
+# Ficheiros que não fazem falta para construir a imagem Docker
+.git/
+.github/
+.idea/
+.settings/
+.devcontainer/
+.classpath
+.project
+*.iml
+target/
+docs/
+docs-ia/
+logs/
+reports/
+qodana/
+Checkstyle/
+CodeMetrics/
+tests-management/
+data/
+*.pdf
+*.md

@@ -313,3 +313,30 @@ O workflow `.github/workflows/maven.yml` ("Java CI with Maven") foi criado a par
   O modelo também só reagia ao ramo `main`, que não existe neste repositório (o ramo principal é o `master`).
   O envio do grafo de dependências só corre em pushes para o `master`.
 - **Onde ver os resultados:** separador **Actions** do repositório, ou no próprio *pull request*.
+
+## Ficha laboratorial nº 6 - Docker (129854)
+
+A imagem Docker do servidor da Batalha Naval é construída a partir do `Dockerfile` na raiz do projeto, em duas fases: primeiro o Maven compila o projeto e gera o jar, depois esse jar é copiado para uma imagem só com o Java 21 (JRE). O ficheiro `.dockerignore` deixa de fora da imagem tudo o que não é preciso para a construir (`target/`, `docs/`, relatórios, configurações do IDE, etc.).
+
+### Construir e testar localmente
+
+```bash
+docker build -t battleship-game:latest .
+docker run --name battleship -p 8080:8080 -d battleship-game:latest
+```
+
+O servidor fica disponível em http://localhost:8080. Para parar e remover o contentor:
+
+```bash
+docker stop battleship
+docker rm battleship
+```
+
+### Correr a imagem publicada no Docker Hub
+
+A imagem é publicada automaticamente pelo GitHub Actions no repositório [gvlao129854/battleship-game](https://hub.docker.com/r/gvlao129854/battleship-game) do Docker Hub. Para a usar sem compilar nada:
+
+```bash
+docker pull gvlao129854/battleship-game:latest
+docker run --name battleship -p 8080:8080 -d gvlao129854/battleship-game:latest
+```
