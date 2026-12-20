@@ -13,12 +13,25 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * Scoreboard (tabela de pontuações) do jogo.
+ * <p>
+ * Guarda os resultados dos jogos terminados no ficheiro {@code data/scoreboard.json}
+ * e permite consultá-los ordenados pelo menor número de jogadas.
+ */
 public class Scoreboard {
 
+    /** Ficheiro JSON onde os resultados são guardados. */
     private static final Path FILE = Path.of("data", "scoreboard.json");
+    /** Conversor entre objetos Java e JSON. */
     private static final Gson GSON = new Gson();
 
-    // Lê os resultados guardados (lista vazia se o ficheiro não existir)
+    /**
+     * Lê os resultados guardados no ficheiro JSON.
+     *
+     * @return a lista de resultados, ou uma lista vazia se o ficheiro não existir
+     *         ou não puder ser lido
+     */
     public static List<ScoreEntry> load() {
         try {
             if (!Files.exists(FILE)) {
@@ -33,7 +46,11 @@ public class Scoreboard {
         }
     }
 
-    // Acrescenta o resultado de um jogo e grava o ficheiro JSON
+    /**
+     * Acrescenta o resultado de um jogo, com a data e hora atuais, e grava o ficheiro JSON.
+     *
+     * @param moves número de jogadas que foram necessárias para ganhar o jogo
+     */
     public static void add(int moves) {
         List<ScoreEntry> list = load();
         String date = LocalDateTime.now()
@@ -47,7 +64,10 @@ public class Scoreboard {
         }
     }
 
-    // Mostra os jogos ordenados por menor nº de jogadas
+    /**
+     * Mostra na consola todos os resultados, ordenados do menor para o maior
+     * número de jogadas.
+     */
     public static void show() {
         List<ScoreEntry> list = load();
         if (list.isEmpty()) {
