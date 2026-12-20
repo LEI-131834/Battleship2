@@ -80,6 +80,15 @@
 
 	<dependencyManagement>
 		<dependencies>
+			<!-- F1 (129881): corrige os alertas do Dependabot no Spring Framework
+			     (ex.: #14 Path Traversal no spring-webmvc 6.1.5, corrigido na 6.1.14) -->
+			<dependency>
+				<groupId>org.springframework</groupId>
+				<artifactId>spring-framework-bom</artifactId>
+				<version>6.1.21</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
 			<!-- Corrige os alertas do Dependabot no Tomcat embebido (versao 10.1.63) -->
 			<dependency>
 				<groupId>org.apache.tomcat.embed</groupId>
