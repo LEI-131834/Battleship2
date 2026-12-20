@@ -1,0 +1,165 @@
+# 129854 - Guilherme
+# Pipeline completa de CI/CD (Ficha 6): build e testes, Checkstyle,
+# imagem Docker publicada no Docker Hub com teste de arranque, e
+# geração do site Maven com o Javadoc.
+name: Pipeline CI/CD 129854
+
+on:
+  push:
+    branches: [ "master", "pipeline-129854" ]
+  workflow_dispatch:
+
+concurrency:
+  group: pipeline-129854-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write
+
+env:
+  JAVA_VERSION: '21'
+  IMAGE_NAME: battleship-game
+
+jobs:
+  build-test:
+    name: Build e testes unitários
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Compilar, correr os testes e gerar o jar
+        run: mvn -B clean package
+
+      - name: Guardar o jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: battleship-jar-129854
+          path: target/BattleshipGamePlayer-*.jar
+          if-no-files-found: error
+
+      - name: Guardar os relatórios dos testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports-129854
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+
+  checkstyle:
+    name: Checkstyle (checkstyle-129854.xml)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Verificar o estilo do código
+        uses: dbelyaev/action-checkstyle@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          checkstyle_config: checkstyle-129854.xml
+          reporter: github-check
+          filter_mode: nofilter
+          level: error
+          fail_level: error
+
+  docker:
+    name: Imagem Docker (build, publicação e teste)
+    needs: [ build-test, checkstyle ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Ler a versão do pom.xml
+        id: versao
+        run: |
+          VERSAO=$(grep -m1 -oP '(?<=<version>)[^<]+' <(sed -n '/<artifactId>BattleshipGamePlayer<\/artifactId>/,/<\/version>/p' pom.xml))
+          echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
+          echo "Versão do projeto: $VERSAO"
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Autenticar no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Definir as tags da imagem
+        id: tags
+        run: |
+          REPO="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}"
+          TAGS="$REPO:${{ steps.versao.outputs.versao }}-${GITHUB_SHA::7}"
+          if [ "${{ github.ref }}" = "refs/heads/master" ]; then
+            TAGS="$TAGS,$REPO:latest,$REPO:${{ steps.versao.outputs.versao }}"
+          else
+            TAGS="$TAGS,$REPO:129854"
+          fi
+          echo "repo=$REPO" >> "$GITHUB_OUTPUT"
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+          echo "Tags: $TAGS"
+
+      - name: Construir e publicar a imagem no Docker Hub
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Testar a imagem publicada
+        run: |
+          IMAGEM="${{ steps.tags.outputs.repo }}:${{ steps.versao.outputs.versao }}-${GITHUB_SHA::7}"
+          docker run -d --name battleship-teste -p 8080:8080 "$IMAGEM"
+          for i in $(seq 1 30); do
+            if docker logs battleship-teste 2>&1 | grep -q "Started BattleshipServer"; then
+              CODIGO=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/ || true)
+              echo "Servidor arrancou (HTTP $CODIGO em /)."
+              docker rm -f battleship-teste
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "O servidor não arrancou a tempo:"
+          docker logs battleship-teste
+          exit 1
+
+  docs:
+    name: Site Maven e Javadoc
+    needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Gerar o site do projeto (mvn site) e o Javadoc
+        run: |
+          mvn -B site -DskipTests
+          mvn -B javadoc:javadoc -Ddoclint=none
+          mkdir -p docs/apidocs
+          cp -r target/reports/apidocs/. docs/apidocs/
+
+      - name: Guardar o site gerado
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-129854
+          path: docs/
+          if-no-files-found: error
