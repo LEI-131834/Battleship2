@@ -105,6 +105,19 @@
 				<artifactId>tomcat-embed-websocket</artifactId>
 				<version>10.1.63</version>
 			</dependency>
+			<!-- F1 (129856): corrige os alertas do Dependabot no logback-core
+			     (#7, #29 e #52); a versao que vem do spring-boot-starter-web e antiga
+			     e todos ficam corrigidos na 1.5.34 -->
+			<dependency>
+				<groupId>ch.qos.logback</groupId>
+				<artifactId>logback-core</artifactId>
+				<version>1.5.34</version>
+			</dependency>
+			<dependency>
+				<groupId>ch.qos.logback</groupId>
+				<artifactId>logback-classic</artifactId>
+				<version>1.5.34</version>
+			</dependency>
 		</dependencies>
 	</dependencyManagement>
 
