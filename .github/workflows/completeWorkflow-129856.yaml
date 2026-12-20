@@ -74,14 +74,21 @@ jobs:
       - name: Analisar e esperar pelo Quality Gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: >
-          mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
-          "-Dsonar.exclusions=.github/**"
-          -Dsonar.host.url=https://sonarcloud.io
-          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-          -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
-          -Dsonar.qualitygate.wait=${{ github.ref_name == 'master' }}
-          -Dsonar.qualitygate.timeout=300
+        # o Maven Central responde as vezes com 429 quando ha muitas pipelines ao mesmo tempo,
+        # por isso tenta-se ate 3 vezes antes de dar o passo como falhado
+        run: |
+          for tentativa in 1 2 3; do
+            mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+              "-Dsonar.exclusions=.github/**" \
+              -Dsonar.host.url=https://sonarcloud.io \
+              -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }} \
+              -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }} \
+              -Dsonar.qualitygate.wait=${{ github.ref_name == 'master' }} \
+              -Dsonar.qualitygate.timeout=300 && exit 0
+            echo "Tentativa $tentativa falhou"
+            sleep 30
+          done
+          exit 1
 
   docker:
     name: Imagem Docker (build e publicacao)
