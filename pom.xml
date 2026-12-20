@@ -80,21 +80,21 @@
 
 	<dependencyManagement>
 		<dependencies>
-			<!-- Corrige os alertas do Dependabot no Tomcat embebido (versao 10.1.58) -->
+			<!-- Corrige os alertas do Dependabot no Tomcat embebido (versao 10.1.63) -->
 			<dependency>
 				<groupId>org.apache.tomcat.embed</groupId>
 				<artifactId>tomcat-embed-core</artifactId>
-				<version>10.1.58</version>
+				<version>10.1.63</version>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.tomcat.embed</groupId>
 				<artifactId>tomcat-embed-el</artifactId>
-				<version>10.1.58</version>
+				<version>10.1.63</version>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.tomcat.embed</groupId>
 				<artifactId>tomcat-embed-websocket</artifactId>
-				<version>10.1.58</version>
+				<version>10.1.63</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
