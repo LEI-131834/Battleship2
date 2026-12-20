@@ -1,0 +1,175 @@
+# 129856 - Bruno Frasco
+# Ficha 6, parte F: pipeline completa de CI/CD
+name: Pipeline CI/CD 129856
+
+on:
+  push:
+    branches: [ "master", "pipeline-129856" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  JAVA_VERSION: '21'
+  IMAGE_NAME: battleship-game
+
+jobs:
+  build:
+    name: Dependencias, compilacao e testes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do codigo
+        uses: actions/checkout@v4
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Verificar dependencias
+        run: mvn -B dependency:resolve dependency:resolve-plugins
+
+      - name: Compilar
+        run: mvn -B clean compile
+
+      - name: Testes unitarios
+        run: mvn -B test
+
+      - name: Guardar relatorios dos testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-129856
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+
+  quality-gate:
+    name: Quality Gate (SonarQube Cloud)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do codigo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Cache do Sonar
+        uses: actions/cache@v4
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+
+      # o plano gratuito so analisa o master, por isso so la e que se espera pelo gate
+      - name: Analisar e esperar pelo Quality Gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: >
+          mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+          "-Dsonar.exclusions=.github/**"
+          -Dsonar.host.url=https://sonarcloud.io
+          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+          -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+          -Dsonar.qualitygate.wait=${{ github.ref_name == 'master' }}
+          -Dsonar.qualitygate.timeout=300
+
+  docker:
+    name: Imagem Docker (build e publicacao)
+    needs: quality-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do codigo
+        uses: actions/checkout@v4
+
+      - name: Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Definir as tags
+        id: tags
+        run: |
+          REPO="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}"
+          CURTA="$REPO:129856-${GITHUB_SHA::7}"
+          TAGS="$CURTA,$REPO:129856"
+          if [ "$GITHUB_REF_NAME" = "master" ]; then
+            TAGS="$TAGS,$REPO:latest"
+          fi
+          echo "curta=$CURTA" >> "$GITHUB_OUTPUT"
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+
+      - name: Construir e publicar a imagem
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Testar a imagem publicada
+        run: |
+          docker run -d --name battleship-129856 -p 8080:8080 "${{ steps.tags.outputs.curta }}"
+          for i in $(seq 1 30); do
+            if docker logs battleship-129856 2>&1 | grep -q "Started BattleshipServer"; then
+              echo "Servidor arrancou"
+              docker rm -f battleship-129856
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs battleship-129856
+          exit 1
+
+  pages:
+    name: Documentacao no GitHub Pages
+    needs: docker
+    runs-on: ubuntu-latest
+    # as pipelines dos outros membros tambem escrevem em docs/, por isso partilham o grupo
+    concurrency:
+      group: github-pages-docs
+      cancel-in-progress: false
+    steps:
+      - name: Checkout do codigo
+        uses: actions/checkout@v4
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      # o pom.xml ja manda o site e o javadoc para docs/ e docs/apidocs
+      - name: Gerar o site e o javadoc
+        run: mvn -B site -DskipTests
+
+      - name: Publicar docs/ no repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          if git diff --cached --quiet; then
+            echo "Sem alteracoes na documentacao"
+            exit 0
+          fi
+          git commit -m "docs: atualizar site e javadoc (pipeline 129856) [skip ci]"
+          for tentativa in 1 2 3; do
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep 5
+          done
+          exit 1
