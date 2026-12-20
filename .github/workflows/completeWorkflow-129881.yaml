@@ -1,0 +1,199 @@
+# 129881 - Rafael Passinhas
+# Ficha 6 - Parte F: pipeline completa de CI/CD.
+# Etapas, por esta ordem, a cada push para o master:
+#   1. checkout do código          5. Quality Gate no SonarQube Cloud
+#   2. verificar dependências      6. construir a imagem Docker
+#   3. compilar (mvn clean compile) 7. publicar a imagem no Docker Hub
+#   4. testes unitários (mvn test)  8. atualizar a documentação no GitHub Pages
+name: Pipeline CI/CD 129881
+
+on:
+  push:
+    branches: [ "master", "pipeline-129881" ]   # o ramo pipeline-129881 serve para testar antes do merge
+  workflow_dispatch:
+
+permissions:
+  contents: write   # necessário para publicar a pasta docs/ (GitHub Pages)
+
+env:
+  JAVA_VERSION: '21'
+  IMAGE_NAME: battleship-game
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Etapas 1 a 4: checkout, dependências, compilação e testes
+  # ---------------------------------------------------------------------------
+  build-test:
+    name: 1-4 · Checkout, dependências, compilação e testes
+    runs-on: ubuntu-latest
+    steps:
+      - name: 1. Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar o JDK 21 (Temurin) com cache do Maven
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: 2. Verificar dependências
+        run: |
+          mvn -B dependency:resolve dependency:resolve-plugins
+          echo "### Árvore de dependências" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          mvn -B -q dependency:tree -DoutputFile=/dev/stdout >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 3. Compilar o projeto (mvn clean compile)
+        run: mvn -B clean compile
+
+      - name: 4. Executar os testes unitários (mvn test)
+        run: mvn -B test
+
+      - name: Guardar os relatórios dos testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorios-testes-129881
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # Etapa 5: análise e Quality Gate no SonarQube Cloud
+  # ---------------------------------------------------------------------------
+  sonar:
+    name: 5 · Quality Gate no SonarQube Cloud
+    needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código (histórico completo, exigido pelo SonarQube Cloud)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar o JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Cache do SonarQube Cloud
+        uses: actions/cache@v4
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+
+      - name: 5. Analisar o código e esperar pelo Quality Gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: >
+          mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+          -Dsonar.host.url=https://sonarcloud.io
+          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+          -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+          -Dsonar.qualitygate.wait=true
+          -Dsonar.qualitygate.timeout=300
+
+  # ---------------------------------------------------------------------------
+  # Etapas 6 e 7: construir a imagem Docker e publicá-la no Docker Hub
+  # ---------------------------------------------------------------------------
+  docker:
+    name: 6-7 · Construir e publicar a imagem Docker
+    needs: sonar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar o Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Autenticar no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Definir as tags da imagem
+        id: tags
+        run: |
+          REPO="${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}"
+          VERSAO=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          TAGS="$REPO:129881,$REPO:$VERSAO-${GITHUB_SHA::7}"
+          if [ "${{ github.ref }}" = "refs/heads/master" ]; then
+            TAGS="$TAGS,$REPO:latest"
+          fi
+          echo "repo=$REPO" >> "$GITHUB_OUTPUT"
+          echo "teste=$REPO:$VERSAO-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+          echo "Tags: $TAGS"
+
+      - name: 6 e 7. Construir a imagem e publicá-la no Docker Hub
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Testar a imagem publicada (o servidor tem de arrancar)
+        run: |
+          docker run -d --name battleship-129881 -p 8080:8080 "${{ steps.tags.outputs.teste }}"
+          for i in $(seq 1 45); do
+            if docker logs battleship-129881 2>&1 | grep -q "Started BattleshipServer"; then
+              echo "Servidor arrancou com sucesso."
+              docker rm -f battleship-129881
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "O servidor não arrancou a tempo:"
+          docker logs battleship-129881
+          exit 1
+
+  # ---------------------------------------------------------------------------
+  # Etapa 8: gerar o site Maven + Javadoc e publicá-lo no GitHub Pages (pasta docs/)
+  # ---------------------------------------------------------------------------
+  pages:
+    name: 8 · Atualizar a documentação no GitHub Pages
+    needs: docker
+    runs-on: ubuntu-latest
+    # Partilhado com as outras pipelines, para nunca haver dois commits à pasta docs/ ao mesmo tempo
+    concurrency:
+      group: github-pages-docs
+      cancel-in-progress: false
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar o JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Gerar o site do projeto e o Javadoc (mvn site -> docs/ e docs/apidocs/)
+        run: mvn -B site -DskipTests
+
+      - name: 8. Publicar a pasta docs/ no repositório (GitHub Pages)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          if git diff --cached --quiet; then
+            echo "A documentação não mudou, nada a publicar."
+            exit 0
+          fi
+          git commit -m "docs: atualizar site e Javadoc (pipeline 129881) [skip ci]"
+          # Outra pipeline pode ter feito push entretanto: atualiza e tenta de novo
+          for tentativa in 1 2 3; do
+            git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            echo "Push falhou (tentativa $tentativa), a tentar de novo..."
+            sleep 5
+          done
+          exit 1
