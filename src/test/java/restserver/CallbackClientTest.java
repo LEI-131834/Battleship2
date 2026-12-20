@@ -213,6 +213,18 @@ class CallbackClientTest {
     }
 
     @Test
+    @DisplayName("Thread interrompida durante o pedido: devolve false e mantém o sinal de interrupção")
+    void interruptedThread() {
+        Thread.currentThread().interrupt(); // o HttpClient lança InterruptedException ao enviar
+        try {
+            assertFalse(client.sendShots(session, aiShots), "Error: an interrupted request should return false.");
+            assertTrue(Thread.currentThread().isInterrupted(), "Error: the interrupt flag should be restored.");
+        } finally {
+            Thread.interrupted(); // limpa o sinal para não afetar os outros testes
+        }
+    }
+
+    @Test
     @DisplayName("Lista de tiros vazia: envia o pedido na mesma")
     void emptyShotList() {
         respond(200, "{\"results\":[],\"shipsRemaining\":11,\"gameStatus\":\"ONGOING\",\"winner\":null}");

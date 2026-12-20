@@ -294,7 +294,7 @@ public class Game implements IGame
 		// Criar lista para armazenar os tiros
 		List<IPosition> shots = new ArrayList<>();
 
-		Scanner inputScanner = new Scanner(input);
+		try (Scanner inputScanner = new Scanner(input)) {
 		while (shots.size() < NUMBER_SHOTS && inputScanner.hasNext()) {
 			// Lê a próxima parte e constrói uma posição
 			String token = inputScanner.next();
@@ -312,6 +312,7 @@ public class Game implements IGame
 				Scanner singleScanner = new Scanner(token);
 				shots.add(Tasks.readClassicPosition(singleScanner));
 			}
+		}
 		}
 
 		if (shots.size() != NUMBER_SHOTS) {
