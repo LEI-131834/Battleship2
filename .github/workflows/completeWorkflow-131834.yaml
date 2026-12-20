@@ -1,4 +1,5 @@
-name: Complete CI/CD Pipeline
+# 131834 - Pedro: pipeline completa de CI/CD (Ficha 6)
+name: Pipeline CI/CD 131834
 
 on:
   push:
@@ -7,7 +8,7 @@ on:
 
 # Evita execuções simultâneas sobre o mesmo ramo
 concurrency:
-  group: complete-pipeline-${{ github.ref }}
+  group: pipeline-131834-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
