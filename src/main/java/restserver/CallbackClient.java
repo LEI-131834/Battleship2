@@ -76,7 +76,11 @@ public class CallbackClient {
 		HttpResponse<String> response;
 		try {
 			response = http.send(request, HttpResponse.BodyHandlers.ofString());
-		} catch (IOException | InterruptedException e) {
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			System.err.println("[Callback] HTTP call to student interrupted: " + e.getMessage());
+			return false;
+		} catch (IOException e) {
 			System.err.println("[Callback] HTTP call to student failed: " + e.getMessage());
 			return false;
 		}
